@@ -5,6 +5,7 @@ import 'package:url_launcher/url_launcher.dart';
 import 'package:permission_handler/permission_handler.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:google_fonts/google_fonts.dart';
+import '../services/alert_service.dart';
 import '../services/trigger_service.dart';
 import '../core/theme.dart';
 
@@ -16,56 +17,52 @@ class HomeScreen extends StatefulWidget {
 }
 
 class _HomeScreenState extends State<HomeScreen> {
-  bool _isProtectionActive = true;
   final User? _user = FirebaseAuth.instance.currentUser;
 
   @override
   void initState() {
     super.initState();
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      _requestPermissions();
-      final triggerService = Provider.of<TriggerService>(context, listen: false);
-      triggerService.onTrigger = () {
-        Navigator.pushNamed(context, '/alert');
-      };
-      triggerService.init();
-    });
+    WidgetsBinding.instance.addPostFrameCallback((_) => _turnOnProtection());
   }
 
-  Future<void> _requestPermissions() async {
+  Future<void> _turnOnProtection() async {
+    final triggerService = context.read<TriggerService>();
+    // Ask first: the background service needs these permissions to start.
     await [
       Permission.location,
       Permission.sms,
       Permission.microphone,
+      Permission.notification,
     ].request();
+    await triggerService.turnOn();
+    if (mounted && triggerService.isProtected && !triggerService.runsInBackground) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Protection only works while Amaan is open. Allow microphone and location access to use it in the background.'),
+        ),
+      );
+    }
   }
 
-  void _toggleProtection() async {
-    if (!_isProtectionActive) {
-      await _requestPermissions();
-    }
-    if (!mounted) return;
-    
-    setState(() {
-      _isProtectionActive = !_isProtectionActive;
-    });
-    
-    final triggerService = Provider.of<TriggerService>(context, listen: false);
-    if (_isProtectionActive) {
-      triggerService.resumeAll();
+  void _toggleProtection() {
+    final triggerService = context.read<TriggerService>();
+    if (triggerService.isProtected) {
+      triggerService.turnOff();
     } else {
-      triggerService.stopAll();
+      _turnOnProtection();
     }
   }
 
   Future<void> _logout() async {
+    await context.read<TriggerService>().turnOff();
     await FirebaseAuth.instance.signOut();
     if (mounted) Navigator.pushReplacementNamed(context, '/login');
   }
 
   @override
   Widget build(BuildContext context) {
-    final triggerService = Provider.of<TriggerService>(context);
+    final triggerService = context.watch<TriggerService>();
+    final isProtected = triggerService.isProtected;
 
     return Scaffold(
       backgroundColor: AmaanTheme.backgroundColor,
@@ -142,13 +139,13 @@ class _HomeScreenState extends State<HomeScreen> {
                   decoration: BoxDecoration(
                     shape: BoxShape.circle,
                     gradient: LinearGradient(
-                      colors: _isProtectionActive
+                      colors: isProtected
                           ? [Colors.redAccent, AmaanTheme.primaryColor]
                           : [Colors.green, Colors.greenAccent],
                     ),
                     boxShadow: [
                       BoxShadow(
-                        color: (_isProtectionActive ? Colors.red : Colors.green).withValues(alpha: 0.4),
+                        color: (isProtected ? Colors.red : Colors.green).withValues(alpha: 0.4),
                         blurRadius: 30,
                         spreadRadius: 10,
                       ),
@@ -158,13 +155,13 @@ class _HomeScreenState extends State<HomeScreen> {
                     mainAxisAlignment: MainAxisAlignment.center,
                     children: [
                       Icon(
-                        _isProtectionActive ? Icons.shield_rounded : Icons.check_circle_outline,
+                        isProtected ? Icons.shield_rounded : Icons.check_circle_outline,
                         size: 80,
                         color: Colors.white,
                       ),
                       const SizedBox(height: 12),
                       Text(
-                        _isProtectionActive ? 'PROTECTED' : "I'M SAFE",
+                        isProtected ? 'PROTECTED' : "I'M SAFE",
                         style: const TextStyle(
                           color: Colors.white,
                           fontSize: 24,
@@ -174,7 +171,7 @@ class _HomeScreenState extends State<HomeScreen> {
                     ],
                   ),
                 ),
-              ).animate(target: _isProtectionActive ? 1 : 0)
+              ).animate(target: isProtected ? 1 : 0)
                .shimmer(duration: 2.seconds),
               
               const SizedBox(height: 48),
@@ -183,13 +180,13 @@ class _HomeScreenState extends State<HomeScreen> {
               _StatusItem(
                 icon: Icons.mic_none_rounded,
                 label: 'Keyword listening...',
-                isActive: triggerService.isListening && _isProtectionActive,
+                isActive: triggerService.isListening && isProtected,
               ),
               const SizedBox(height: 16),
               _StatusItem(
                 icon: Icons.vibration_rounded,
                 label: 'Shake detection active',
-                isActive: triggerService.isShakeActive && _isProtectionActive,
+                isActive: triggerService.isShakeActive && isProtected,
               ),
               
               const SizedBox(height: 48),
@@ -221,7 +218,7 @@ class _HomeScreenState extends State<HomeScreen> {
                       mainAxisAlignment: MainAxisAlignment.spaceAround,
                       children: [
                         _EmergencyBtn(label: 'Women Protection (1043)', icon: Icons.woman, number: '1043'),
-                        _EmergencyBtn(label: 'Cyber Crime (1991)', icon: Icons.security, number: '1991'),
+                        _EmergencyBtn(label: 'Cyber Crime (1799)', icon: Icons.security, number: '1799'),
                       ],
                     ),
                   ],
@@ -231,7 +228,7 @@ class _HomeScreenState extends State<HomeScreen> {
               const Spacer(),
               
               ElevatedButton(
-                onPressed: () => Navigator.pushNamed(context, '/alert'),
+                onPressed: context.read<AlertService>().start,
                 style: ElevatedButton.styleFrom(
                   backgroundColor: Colors.black,
                   minimumSize: const Size(double.infinity, 56),

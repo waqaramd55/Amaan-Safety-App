@@ -5,14 +5,19 @@ import 'package:flutter/foundation.dart';
 
 
 class AudioService {
-  final AudioPlayer _audioPlayer = AudioPlayer();
-  final AudioRecorder _recorder = AudioRecorder();
+  late final AudioPlayer _audioPlayer = AudioPlayer();
+  late final AudioRecorder _recorder = AudioRecorder();
 
   Future<void> playAlarm() async {
-    // Note: User needs to provide assets/alarm.mp3
-    // For now, using a fallback or system sound if possible, 
-    // but standard is assets.
     try {
+      // Use the alarm volume, so it is heard when the ringer is silent.
+      await _audioPlayer.setAudioContext(AudioContext(
+        android: const AudioContextAndroid(
+          usageType: AndroidUsageType.alarm,
+          contentType: AndroidContentType.sonification,
+          audioFocus: AndroidAudioFocus.gainTransient,
+        ),
+      ));
       await _audioPlayer.setReleaseMode(ReleaseMode.loop);
       await _audioPlayer.play(AssetSource('alarm.mp3'));
     } catch (e) {

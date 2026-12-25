@@ -1,3 +1,5 @@
+import 'package:flutter/foundation.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../models/contact.dart';
 import 'dart:convert';
@@ -7,6 +9,9 @@ class PreferencesService {
   static const String _keywordKey = 'panic_keyword';
   static const String _smtpEmailKey = 'smtp_email';
   static const String _smtpPasswordKey = 'smtp_password';
+
+  /// The email password is encrypted with a key held by the Android Keystore.
+  static const FlutterSecureStorage _secure = FlutterSecureStorage();
 
 
   Future<void> saveContacts(List<Contact> contacts) async {
@@ -43,7 +48,12 @@ class PreferencesService {
   Future<void> saveSmtpSettings(String email, String password) async {
     final prefs = await SharedPreferences.getInstance();
     await prefs.setString(_smtpEmailKey, email);
-    await prefs.setString(_smtpPasswordKey, password);
+    if (password.isEmpty) {
+      await _secure.delete(key: _smtpPasswordKey);
+    } else {
+      await _secure.write(key: _smtpPasswordKey, value: password);
+    }
+    await prefs.remove(_smtpPasswordKey);
   }
 
   Future<String?> getSmtpEmail() async {
@@ -53,6 +63,20 @@ class PreferencesService {
 
   Future<String?> getSmtpPassword() async {
     final prefs = await SharedPreferences.getInstance();
-    return prefs.getString(_smtpPasswordKey);
+    // Older versions saved the password as plain text.
+    final plainText = prefs.getString(_smtpPasswordKey);
+    try {
+      if (plainText != null) {
+        if (plainText.isNotEmpty) {
+          await _secure.write(key: _smtpPasswordKey, value: plainText);
+        }
+        await prefs.remove(_smtpPasswordKey);
+        return plainText;
+      }
+      return await _secure.read(key: _smtpPasswordKey);
+    } catch (e) {
+      debugPrint('Could not read the email password: $e');
+      return plainText;
+    }
   }
 }

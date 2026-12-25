@@ -15,9 +15,10 @@ Amaan is a Flutter app that sends an emergency alert when you shake your phone, 
 ## Features
 
 - **Three ways to trigger an alert:** shake the phone, say your keyword ("help me" by default), or tap **Trigger Manual Alert**.
-- **5-second countdown:** cancel it if the alert was a mistake.
+- **Works in the background:** shake and voice detection stay on when you leave the app or lock the phone. A notification shows that protection is on.
+- **Countdown:** 5 seconds in the app, or 10 seconds in the background. Cancel it in the app or from the notification.
 - **SMS and email alerts:** sent to your emergency contacts with a Google Maps link to your location.
-- **Audio recording:** starts with the alert and is saved on the phone.
+- **Alarm and recording:** a loud alarm plays, and an audio recording is saved on the phone.
 - **Emergency services:** shortcuts to the dialer for police, ambulance, women protection and cyber crime.
 - **Sign-in:** email and password or Google, through Firebase.
 
@@ -25,11 +26,11 @@ Amaan is a Flutter app that sends an emergency alert when you shake your phone, 
 
 ```mermaid
 flowchart TD
-    A[Shake] --> D[5-second countdown]
+    A[Shake] --> D[Countdown]
     B[Voice keyword] --> D
     C[Manual button] --> D
     D -->|Cancelled| E[No alert sent]
-    D -->|Not cancelled| F[Start recording and get location]
+    D -->|Not cancelled| F[Play alarm, record and get location]
     F --> G[SMS to each contact]
     F --> H[Email to contacts with an address]
 ```
@@ -62,12 +63,16 @@ The Firebase config file is not in this repo, so the app won't build without you
 flutter run
 ```
 
+To run the tests, use `flutter test`.
+
 ### 4. Set up alerts in the app
 
-1. Allow the microphone, location and SMS permissions when asked.
+1. Allow the microphone, location, SMS and notification permissions when asked.
 2. Add up to 5 emergency contacts.
 3. Choose your voice keyword.
 4. To send emails, enter a sender address. For Gmail, use an [App Password](https://support.google.com/accounts/answer/185833), not your normal password.
+
+5. On some phones (Xiaomi, Oppo, Vivo, Samsung), also set Amaan's battery use to **Unrestricted**, or the phone may stop it in the background.
 
 Tell your contacts before you test, because the alerts they get are real. Standard SMS charges apply.
 
@@ -79,7 +84,7 @@ lib/
 ├── core/           Theme
 ├── models/         Emergency contact
 ├── screens/        Splash, login, setup, home and alert
-└── services/       Triggers, location, email, audio and saved settings
+└── services/       Triggers, alerts, background protection, location, email, audio and settings
 ```
 
 ## Tech stack
@@ -91,14 +96,16 @@ lib/
 | Triggers | `shake`, `speech_to_text` |
 | Alerts | `sms_sender_background`, `mailer`, `geolocator` |
 | Audio | `record`, `audioplayers` |
+| Password storage | `flutter_secure_storage` |
+| Background | Android foreground service in Kotlin |
 
 ## Limitations
 
 This is a student project. Don't rely on it as your only way to get help.
 
-- Shake and voice detection are not set up to run in the background, so keep the app open.
-- The alarm sound file is not included yet, so the alarm is silent.
-- The email App Password is saved on the phone without encryption.
+- Background detection stops if the phone restarts or the system closes the app. Open Amaan again to turn it back on.
+- Voice detection uses the phone's speech service. It can miss words, and some phones limit it while locked. Shaking is more reliable.
+- Background protection uses more battery.
 - Alerts need mobile signal for SMS and internet for email.
 
 ## Team
